@@ -1,0 +1,68 @@
+---
+name: cpr-loop
+description: Run a Copilot PR review loop, reuse automatic reviews, address feedback, and verify the current commit and all unresolved Copilot threads through a Bash helper.
+---
+
+# Copilot PR review loop
+
+Use `scripts/copilot-review.sh` for review state, requests, waiting, and thread resolution. It composes Bash, `gh`, and `tq`, using `rtk proxy gh` when RTK is installed so machine responses remain intact. Display structured output through `tq -x`. Keep API queries inside the helper rather than reconstructing GraphQL in tool calls.
+
+Resolve `<skill_dir>` from this installed skill, including its real path if symlinked. When configuring persistent execution permissions, read [references/rules-codex.md](references/rules-codex.md) for Codex or [references/rules-cursor.md](references/rules-cursor.md) for Cursor. For another agent, adapt the nearest matching reference. Invocation of the loop authorizes its ordinary commit, push, request, and addressed-thread resolution steps; preserve any narrower user scope. Editing this skill does not invoke a review loop on the current repository.
+
+## Preflight and PR selection
+
+1. Resolve the active repository root, branch, remotes, and working tree with supported RTK Git commands. If the current directory is not the intended repository/worktree, ask the user to switch context. Keep unrelated pending changes out of commits. Never force-push unless explicitly requested.
+2. Run `<skill_dir>/scripts/copilot-review.sh context`. This returns repository identity, fork parent, default branch, and the current PR using supported CLI fields. If only the PR is missing, continue to lookup/creation. Authentication, transport, and API errors require fixing that failure, not assuming no PR exists.
+3. Use an explicitly supplied repository/PR when given. Otherwise prefer an upstream PR in a fork workflow. Use `rtk gh pr list --repo OWNER/REPO --head HEAD_OWNER:BRANCH --state open --json number,url,headRefName,baseRefName,headRepositoryOwner,headRepository | tq -x` for upstream lookup. For the current repository, use `--head BRANCH`. Derive the base repository from the PR URL. `baseRepository` is not a supported `gh pr view/list --json` field.
+4. Commit intended changes, run the repository's required checks, and push. Locate or create the upstream PR against its resolved default branch, or the user's chosen base, even if a fork-only PR already exists. Use `gh pr create --body-file FILE` for multiline text; `gh pr create` does not support `--json`. Recheck the selected PR and capture its full head SHA. Include relevant OpenSpec artifacts that help the reviewer.
+
+## Review cycle
+
+After opening the PR or pushing review fixes, run:
+
+```bash
+<skill_dir>/scripts/copilot-review.sh ensure --owner OWNER --repo REPO --pr NUMBER --head SHA
+<skill_dir>/scripts/copilot-review.sh wait --owner OWNER --repo REPO --pr NUMBER --head SHA
+```
+
+`ensure` first checks for a submitted Copilot review on that head, an outstanding Copilot request, a request event not yet followed by a submitted review, or a pending Copilot review. It allows 90 seconds for automatic triggering, polling every 30 seconds. It sends one request only when all those signals remain absent. A draft or closed PR is not automatically requested. Do not turn drafts into ready PRs without user intent. Use `--grace` to adjust the automation observation window when investigating timing.
+
+`wait` is read-only. It polls immediately and then every 30 seconds for up to 15 minutes, requiring two observations of the same completed review with no outstanding Copilot request or pending review. Human review requests do not reset Copilot timing. A head change stops the helper so the agent can rerun preflight. Polling processes may run in the background; keep tool waits short enough to report progress.
+
+Interpret helper exits before continuing:
+
+| Exit | Meaning | Next action |
+| --- | --- | --- |
+| 0 | Command succeeded | For `ensure`, proceed to `wait`; for `wait/verify`, review is clean. `status/threads` report observations only. |
+| 1 | API, transport, GraphQL, or dependency failure | Inspect the error once and fix its cause. |
+| 2 | Review completed with unresolved Copilot threads | Address feedback. |
+| 3 | Incomplete, timed out, draft, or closed without review | Inspect `status`; continue read-only waiting if justified. |
+| 4 | Head changed | Rerun preflight for the new head. |
+| 64 | Invalid arguments | Correct the invocation using `--help`. |
+
+After a request error or timeout, inspect state before any further write. A failed response can follow a successful request. Do not rerun `ensure` repeatedly to force reviews, retry mutations automatically, or substitute `@copilot review` comments. Sandbox/network failures need the required execution/network permission; changing GraphQL fields will not repair connectivity. GraphQL partial responses and missing data never count as a clean review.
+
+For execution errors, unexpected results, or exhausted waits, use kaizen's user-level issue-reporting route with topic `cpr-loop`. Follow its append-only format and bounded duplicate check. Ordinary review feedback, drafts, and an ongoing wait are expected states, not execution issues. If kaizen is unavailable, disclose that issue reporting could not use the shared instructions instead of inventing a separate log convention.
+
+## Feedback and completion
+
+The helper paginates all reviews, requests, request events, and review threads internally. It counts unresolved Copilot-origin threads on every commit, including outdated threads. Display is limited to 10 unresolved threads at a time. Use `threads --offset N` with the same target arguments and the returned `next_offset` to inspect the rest. The first comment identifies the originating author; a Copilot reply on a human thread does not make it a Copilot-origin thread.
+
+1. Read each finding against current source. Fix targeted issues and verify the changes. Decline incorrect or out-of-scope suggestions with a concrete explanation to the user. Post replies only when the user has authorized messages to collaborators.
+2. Commit and push fixes before resolving the threads those changes addressed. Leave unaddressed threads open. Resolve explicitly assessed threads through:
+
+   ```bash
+   <skill_dir>/scripts/copilot-review.sh resolve --owner OWNER --repo REPO --pr NUMBER --head SHA --thread-id THREAD_ID
+   ```
+
+   Repeat `--thread-id` for multiple addressed threads. The helper checks every ID belongs to a Copilot-origin thread on this PR before resolving any.
+3. After a new push, return to `ensure` so automatic review gets the first opportunity each round. If all findings were declined or already addressed and no code changed, skip the commit and new request.
+4. Before reporting completion, run `verify` with the same target and current head. It must show a submitted review for that head and latest Copilot request, no review in flight, and zero unresolved Copilot-origin threads across all commits. An empty display window alone is insufficient.
+
+Stop for a scope decision when feedback requires changes beyond the requested work. Stop a stuck loop when the same finding returns after a claimed fix, or after six review rounds unless the user chose another limit. These exits are incomplete; report remaining findings rather than claiming success.
+
+Report the PR URL, reviewed SHA, remaining feedback, and observed file coverage. Coverage is advisory. Missing coverage text produces `coverage: null`, not a missing review. Partial `X/Y` coverage commonly omits generated, binary, legal, deleted, or other unsupported files. Never request another review or create a no-op commit merely to raise coverage. After completed review, an OpenSpec archive-only commit may be pushed without another review; report that exception and the reviewed SHA accurately.
+
+For implementation evidence and known failure cases, read [references/api-contract.md](references/api-contract.md). Run `scripts/test-copilot-review.sh` after modifying the helper.
+
+The former request, wait, and resolve scripts delegate to this dispatcher. The request wrapper now runs `ensure`. The resolve wrapper additionally requires owner, repository, and PR arguments. Legacy `--initial-wait` is accepted with a notice and immediate polling.

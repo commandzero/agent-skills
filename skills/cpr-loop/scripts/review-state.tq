@@ -1,0 +1,20 @@
+. as $pr
+| [.timelineItems.nodes[] | select(.requestedReviewer.login | (. // "" | ascii_downcase) as $login | ($login == "copilot" or $login == "copilot-pull-request-reviewer" or $login == "copilot-pull-request-reviewer[bot]")) | .createdAt] | max as $request
+| [$pr.reviews.nodes[] | select(.author.login | (. // "" | ascii_downcase) as $login | ($login == "copilot" or $login == "copilot-pull-request-reviewer" or $login == "copilot-pull-request-reviewer[bot]")) | select(.isMinimized != true)] as $reviews
+| [$reviews[] | select(.commit.oid == $pr.headRefOid and .state != "PENDING" and .state != "DISMISSED" and .submittedAt != null)] | sort_by(.submittedAt) | (.[-1] // null) as $latest
+| ([$reviews[] | select(.state != "PENDING") | .submittedAt] | max) as $last_submission
+| (any($pr.reviewRequests.nodes[]; .requestedReviewer.login | (. // "" | ascii_downcase) as $login | ($login == "copilot" or $login == "copilot-pull-request-reviewer" or $login == "copilot-pull-request-reviewer[bot]"))
+   or any($reviews[]; .state == "PENDING")
+   or ($request != null and ($last_submission == null or $request > $last_submission))) as $pending
+| [$pr.reviewThreads.nodes[] | select(.comments.nodes[0].author.login | (. // "" | ascii_downcase) as $login | ($login == "copilot" or $login == "copilot-pull-request-reviewer" or $login == "copilot-pull-request-reviewer[bot]"))] as $all_threads
+| [$all_threads[] | select(.isResolved == false) | .comments.nodes[0] as $origin
+   | {id,path,line,isOutdated,createdAt:$origin.createdAt,author:$origin.author.login,body:$origin.body,url:$origin.url,comment_id:$origin.databaseId,commit:$origin.pullRequestReview.commit.oid}]
+| sort_by(.createdAt) | reverse as $threads
+| ($latest != null and ($request == null or $latest.submittedAt >= $request) and ($pending | not)) as $complete
+| {url:$pr.url,head:$pr.headRefOid,reviewable:($pr.state == "OPEN" and ($pr.isDraft | not)),
+   latest_copilot_request_at:$request,in_flight:$pending,complete:$complete,
+   clean:($complete and ($threads | length == 0)),unresolved_count:($threads | length),
+   latest_copilot_review:(if $latest == null then null else
+     ($latest | {id,submittedAt,state,url,commit:.commit.oid,
+       coverage: ((.body // "" | capture("Copilot reviewed (?<reviewed>[0-9]+) out of (?<total>[0-9]+) changed files")?) // null)}) end),
+   threads:$threads,copilot_thread_ids:[$all_threads[].id]}

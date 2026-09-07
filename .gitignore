@@ -1,0 +1,3 @@
+# Local authoring skills and machine state are not distributed.
+/.agents/
+.DS_Store

@@ -1,0 +1,7 @@
+interface:
+  display_name: "Repository management"
+  short_description: "Apply repository standards and record audit findings"
+  default_prompt: "Use $repo-man to audit this repository against its applicable standards and record the findings."
+
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,7 @@
+interface:
+  display_name: "Kaizen"
+  short_description: "Record execution issues and learn durable lessons"
+  default_prompt: "Use $kaizen to record this issue or correction in user-level memory."
+
+policy:
+  allow_implicit_invocation: true
