@@ -15,6 +15,5 @@
    latest_copilot_request_at:$request,in_flight:$pending,complete:$complete,
    clean:($complete and ($threads | length == 0)),unresolved_count:($threads | length),
    latest_copilot_review:(if $latest == null then null else
-     ($latest | {id,submittedAt,state,url,commit:.commit.oid,
-       coverage: ((.body // "" | capture("Copilot reviewed (?<reviewed>[0-9]+) out of (?<total>[0-9]+) changed files")?) // null)}) end),
+     ($latest | {id,submittedAt,state,url,body:(.body // ""),commit:.commit.oid}) end),
    threads:$threads,copilot_thread_ids:[$all_threads[].id]}

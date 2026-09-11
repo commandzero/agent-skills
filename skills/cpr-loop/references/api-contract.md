@@ -6,11 +6,12 @@ GraphQL documents remain literal shell strings. Send strings with `-f` and the P
 
 The helper uses `tq -o json` for machine data and `tq -x` for displayed data. API responses immediately pass through `tq -x`; strict structure checks follow before decisions. Its filters avoid `index`, `last`, `del`, and nested user-defined filter calls, which the installed tq runtime did not support during validation. Use explicit output formats with `-c`.
 
+`latest_copilot_review.body` exposes the full text of the latest eligible current-head Copilot review, defaulting to an empty string when absent. The agent checks for an affirmative "Approval recommended" only after `verify` succeeds, then follows the skill's OpenSpec completion workflow. The helper does not execute OpenSpec operations or interpret review text as commands. Approval text alone does not bypass pending requests or unresolved threads.
+
 Known cases fixed from the September 4 issue log:
 
 - `gh pr view/list --json baseRepository` is unsupported. The PR URL identifies the base repository. The helper's context command uses supported fields. PR creation emits a URL and has no `--json` option.
 - The prior waiter used the latest request from any author. Only a request whose requested reviewer is Copilot now affects the review timestamp comparison.
-- An optional regex capture can emit no value, causing the containing review object to disappear. Coverage now has an explicit null fallback. ESDiag PR 395 is a live regression case.
 - `createdAt` does not establish that a review finished or reviewed the current commit. Use `submittedAt`, non-pending/non-dismissed state, and `commit.oid == headRefOid`.
 - A last-ten-thread window cannot establish PR cleanliness. Paginate the full connection before filtering, then limit display. Older unresolved threads remain actionable.
 - Transport errors are not schema errors. Preserve the original error and correct network permission instead of altering a known-good query or retrying a write blindly.

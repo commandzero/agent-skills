@@ -63,7 +63,7 @@ no_writes() { [ ! -s "$work/writes" ] || { printf 'Unexpected write\n' >&2; exit
 
 reset_case
 run_case 0 verify
-assert_output '.clean and .latest_copilot_review != null and .latest_copilot_review.coverage == null'
+assert_output '.clean and .latest_copilot_review.id == "REVIEW1" and .latest_copilot_review.body == "Approval recommended"'
 no_writes
 
 reset_case
@@ -72,9 +72,8 @@ run_case 0 verify
 assert_output '.clean'
 
 reset_case
-fixture '.data.repository.pullRequest.reviews.nodes[0].body = "Copilot reviewed 2 out of 7 changed files"'
 run_case 0 ensure --grace 0
-assert_output '.clean and .latest_copilot_review.coverage.reviewed == "2"'
+assert_output '.clean and .latest_copilot_review.id == "REVIEW1"'
 no_writes
 
 reset_case
@@ -206,5 +205,24 @@ reset_case
 fixture '.data.repository.pullRequest.reviewThreads.nodes = [{id:"HUMAN",isResolved:false,comments:{nodes:[{author:{login:"human"}},{author:{login:"Copilot"}}]}}]'
 run_case 0 verify
 assert_output '.clean'
+no_writes
+# Preserve the latest eligible review text, without treating recommendation text
+# as a substitute for the existing completion and unresolved-thread checks.
+reset_case
+fixture '.data.repository.pullRequest.reviews.nodes[0].body = null'
+run_case 0 verify
+assert_output '.clean and .latest_copilot_review.body == ""'
+no_writes
+
+reset_case
+fixture '.data.repository.pullRequest.reviews.nodes += [{id:"REVIEW2",author:{login:"Copilot"},state:"COMMENTED",submittedAt:"2026-09-06T00:00:00Z",body:"Changes requested",isMinimized:false,commit:{oid:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}]'
+run_case 0 verify
+assert_output '.latest_copilot_review.id == "REVIEW2" and .latest_copilot_review.body == "Changes requested"'
+no_writes
+
+reset_case
+fixture '.data.repository.pullRequest.reviews.nodes[0].commit.oid = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"'
+run_case 3 verify
+assert_output '.latest_copilot_review == null'
 no_writes
 printf 'PASS: %s offline helper regression checks\n' "$tests"
