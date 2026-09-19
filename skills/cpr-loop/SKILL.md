@@ -14,7 +14,24 @@ Resolve `<skill_dir>` from this installed skill, including its real path if syml
 1. Resolve the active repository root, branch, remotes, and working tree with supported RTK Git commands. If the current directory is not the intended repository/worktree, ask the user to switch context. Keep unrelated pending changes out of commits. Never force-push unless explicitly requested.
 2. Run `<skill_dir>/scripts/copilot-review.sh context`. This returns repository identity, fork parent, default branch, and the current PR using supported CLI fields. If only the PR is missing, continue to lookup/creation. Authentication, transport, and API errors require fixing that failure, not assuming no PR exists.
 3. Use an explicitly supplied repository/PR when given. Otherwise prefer an upstream PR in a fork workflow. Use `rtk gh pr list --repo OWNER/REPO --head HEAD_OWNER:BRANCH --state open --json number,url,headRefName,baseRefName,headRepositoryOwner,headRepository | tq -x` for upstream lookup. For the current repository, use `--head BRANCH`. Derive the base repository from the PR URL. `baseRepository` is not a supported `gh pr view/list --json` field.
-4. Commit intended changes, run the repository's required checks, and push. Locate or create the upstream PR against its resolved default branch, or the user's chosen base, even if a fork-only PR already exists. Use `gh pr create --body-file FILE` for multiline text; `gh pr create` does not support `--json`. Recheck the selected PR and capture its full head SHA. Include relevant OpenSpec artifacts that help the reviewer.
+4. Commit intended changes, run the repository's required checks, and push. Apply [AI attribution](#ai-attribution) to commits and the PR description. Locate or create the upstream PR against its resolved default branch, or the user's chosen base, even if a fork-only PR already exists. Use `gh pr create --body-file FILE` for multiline text; `gh pr create` does not support `--json`. Recheck the selected PR and capture its full head SHA. Include relevant OpenSpec artifacts that help the reviewer.
+
+## AI attribution
+
+Include the contributing coding agent's co-author trailer in every PR description this loop creates or updates, including an existing PR it takes over. For Codex, use the identity from [OpenAI's commit skill](https://github.com/openai/symphony/blob/main/.codex/skills/commit/SKILL.md):
+
+```text
+Co-authored-by: Codex <codex@openai.com>
+```
+
+Use an explicit user or repository attribution identity when supplied. Other agents use their own configured attribution; identify the agent that contributed, not Copilot merely because it reviewed the PR.
+
+1. Put the trailer at the end of the actual PR body, separated by a blank line, outside code fences and HTML comments. Preserve the template, human edits, and other contributors' attribution. Keep one trailer per contributing agent; retain an equivalent existing trailer instead of duplicating it.
+2. When selecting an existing PR or rewriting its description, read its current body first and preserve attribution through the rewrite. Use a literal body file for creation or update. Read the body back from GitHub after writing to confirm the trailer survived; local draft text is not verification.
+3. Add the same trailer to every AI-assisted commit this loop creates, including review fixes and spec-only commits. Preserve the user's Git author identity. Check the resulting commit message before pushing. Do not rewrite earlier commits solely to backfill attribution without explicit authorization.
+4. Check the remote PR body again at completion, including after OpenSpec updates. If attribution cannot be written or verified, report that gap separately from the review result. The review helper's `verify` command checks review state, not attribution.
+
+A PR-body trailer does not itself establish commit attribution. If preparing a squash commit message within an authorized merge, preserve the trailer there too. Do not claim that a PR footer satisfies an organization's commit-based adoption metric without verifying its counting rules.
 
 ## Review cycle
 
@@ -42,7 +59,7 @@ Interpret helper exits before continuing:
 
 After a request error or timeout, inspect state before any further write. A failed response can follow a successful request. Do not rerun `ensure` repeatedly to force reviews, retry mutations automatically, or substitute `@copilot review` comments. Sandbox/network failures need the required execution/network permission; changing GraphQL fields will not repair connectivity. GraphQL partial responses and missing data never count as a clean review.
 
-For execution errors, unexpected results, or exhausted waits, use kaizen's user-level issue-reporting route with topic `cpr-loop`. Follow its append-only format and bounded duplicate check. Ordinary review feedback, drafts, and an ongoing wait are expected states, not execution issues. If kaizen is unavailable, disclose that issue reporting could not use the shared instructions instead of inventing a separate log convention.
+For an actionable defect that remains after recovery, apply kaizen's reporting criteria and user-level backlog procedure with topic `cpr-loop`. An exhausted wait alone does not justify an issue; record only a concrete remaining blocker with a useful follow-up. Ordinary review feedback, drafts, and an ongoing wait are expected states, not execution issues. If kaizen is unavailable, disclose that issue reporting could not use the shared instructions instead of inventing a separate log convention.
 
 ## Feedback and completion
 

@@ -2,7 +2,7 @@
 
 Use this guide when a durable lesson needs persistence and `~/.agents/memory/kaizen/index.md` is missing, or when the user requests shared-bundle initialization. Read [the OKF reference](open-knowledge-format.md) before writing lesson files.
 
-[Automated issue tracking](issues.md) works without this bundle. Create only the user-level tracker when an execution failure occurs. Do not seed the shared bundle, create an empty tracker, or add execution reports to its indexes as part of routine issue reporting.
+[Automated issue tracking](issues.md) works without this bundle. Create only the user-level tracker when an issue meets the reporting criteria. Do not seed the shared bundle, create an empty tracker, or add execution reports to its indexes as part of routine issue reporting.
 
 ## Create the topic layout
 
@@ -34,7 +34,7 @@ Add a topic directory when the knowledge needs a distinct home. Do not create em
 ```markdown
 # Kaizen
 
-Shared preferences, standards, decisions, corrections, and access lessons for every agent and provider. Kaizen also tracks execution issues in `issues/` under this user-level root. Exclude those append-only reports from the OKF lesson bundle.
+Shared preferences, standards, decisions, corrections, and access lessons for every agent and provider. Kaizen keeps actionable unresolved issues in `issues/` under this user-level root. Exclude that backlog from the OKF lesson bundle.
 
 ## Preferences
 

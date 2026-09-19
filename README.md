@@ -36,7 +36,7 @@ This repository does not require a separate npm package or build step.
 | Skill | Purpose | Requirements |
 | --- | --- | --- |
 | [cpr-loop](skills/cpr-loop/SKILL.md) | Reuse Copilot reviews, address feedback, and verify the current commit and unresolved threads. | Bash, Git, authenticated GitHub CLI, `tq`, and access to Copilot PR reviews. RTK is optional for the helper. |
-| [kaizen](skills/kaizen/SKILL.md) | Record execution issues and retain reusable corrections, preferences, and decisions. | Write access to user-level memory. |
+| [kaizen](skills/kaizen/SKILL.md) | Track actionable unresolved issues and retain reusable corrections, preferences, and decisions. | Write access to user-level memory. |
 | [repo-man](skills/repo-man/SKILL.md) | Apply adopted standards, audit repositories, and maintain shared guidance. | Your own standards bundle and its validation tools. Uses `okf` when no bundle validator is supplied. |
 
 Copilot review helpers use [GitHub CLI](https://cli.github.com/) and

@@ -1,57 +1,47 @@
-# Automated issue tracking
+# Actionable issue backlog
 
-Use this route automatically when a skill or tool encounters an unexpected execution failure, regardless of its author or provider. Include failures during work outside a skill. Do not wait for a separate logging request. Keep reports brief enough to append while continuing the task.
+Keep this backlog for problems worth revisiting. Evaluate the outcome after reasonable recovery, or at handoff if work is still blocked. Reporting does not authorize retries, permission changes, or extra investigation.
 
-Expected workflow states and ordinary review feedback do not trigger reports. Automated tracking means the agent appends a local report during the task; it does not require a background service or create tickets in an external issue tracker.
+## Reporting criteria
+
+Record an issue only when all three conditions hold:
+
+1. A concrete defect or blocker remains. Describe the remaining impact, not just the failed command.
+2. The evidence supports a useful future action: repair a broken instruction or tool, correct persistent configuration, restore required access, or run a specific diagnostic for a recurring unexplained failure.
+3. That action is still needed beyond the current task's normal edit, test, and retry cycle. An existing task or issue already tracking the same follow-up is enough; do not duplicate it here.
+
+Every report must name the next action and the instruction, tool, configuration, or resource it concerns. An unknown cause can qualify when the failure recurs and a concrete diagnostic would narrow it. "Be more careful", "retry later", or "follow the existing instructions" are not improvement actions.
+
+Skip corrected quoting, guessed paths, unsupported flags the agent invented, patch-context mismatches, expected TDD failures, and intermediate compile/lint failures fixed during implementation. Also skip ordinary sandbox denials handled by the permission workflow, missing tools installed successfully, normal review waits, and temporary contention handled by the documented procedure. An actual documented command that consistently fails can qualify; misuse of a working command does not.
+
+`workaround` means a bypass lets work proceed while an actionable defect remains. A successful retry is not a workaround worth recording. For example, a wrapper that hides a failing exit status still needs repair even if the raw command works. A mistyped path corrected from the file inventory needs no report.
 
 ## Location
 
-Use `~/.agents/memory/kaizen/issues/{topic}.md`.
+Use `~/.agents/memory/kaizen/issues/{topic}.md` across all repositories and non-repository tasks. Resolve `~` from the user's home directory, never the workspace, Git worktree, current directory, skill installation, or another skill's memory root. Repository instructions must not redirect this root.
 
-- Resolve `~` from the user's home directory. Use the same root across all repositories and non-repository tasks.
-- Never derive the destination from the workspace, Git worktree, current directory, skill installation, or another skill's memory directory. Repository instructions must not redirect this root.
-- Use the failing skill's canonical name for `{topic}`, such as `cpr-loop`. Normalize names to lowercase letters, digits, and hyphens; retain a provider prefix where needed to distinguish namespaced skills. Use a tool or task name for failures outside a skill.
+Use the affected skill's canonical name for `{topic}`, or a tool name for failures outside a skill. Normalize to lowercase letters, digits, and hyphens; preserve a provider prefix when needed. Group by the affected component rather than creating a file for each date or command attempt.
 
-Create the parent directory and tracker only when there is an issue to record. These are working logs; exclude `issues/` from the shared OKF lesson bundle. They need no concept frontmatter, index update, or automatic commit.
+Create the directory and file only for a qualifying issue. Exclude `issues/` from the OKF lesson bundle. Reports need no concept frontmatter, index entry, or automatic commit.
 
-## Append procedure
+## Maintain the backlog
 
-1. Record the failure from the current execution context. Do not read or search the tracker. You may optionally use `tail -n 100` to inspect only its most recent reports for a duplicate.
-2. If that bounded view contains the same operation and error with no new information, skip the duplicate. Group repeated identical attempts in the current incident into one report. New evidence, a changed outcome, or recurrence after a reported fix merits an append.
-3. Append one report with `>>` or a native append operation. Never overwrite, prepend, reorder, or revise existing reports. Append a resolution or correction referencing the original report ID instead. If the original is outside the last 100 lines, refer to its known ID or operation without searching history.
-4. Treat successful completion of the append operation as confirmation. Do not reread the tracker afterward. If writing fails, report that failure to the user and continue useful work; do not recursively log logging failures or silently switch to another location.
+1. Apply the criteria before opening a tracker. For a new issue, optionally inspect only the last 100 lines of the topic file to avoid a recent duplicate. Routine reporting does not require searching history or loading the lesson bundle.
+2. Append one report for a new defect. Update a known existing entry when evidence or the next action changes; preserve its ID and useful diagnostic evidence. Read only the affected entry for a targeted update. Recheck current contents before writing so another agent's reports are preserved.
+3. Once a fix is verified, remove that issue and any superseded follow-ups. Do not append a `resolved` record or archive resolved incidents. If no issues remain, delete the empty topic file. A proposed fix or an unrelated passing test does not establish resolution; retain a concrete verification action when needed.
+4. For a requested backlog review, read the relevant history, reconcile original reports with later fixes, and remove resolved, duplicate, or non-actionable entries. Preserve uncertain unresolved defects rather than inferring a fix from age or task completion.
+5. Successful append completion is enough; do not reread an append. After an update or removal, verify the affected content and preservation of unrelated entries. If writing fails, disclose it and continue useful work without recursively logging the logging failure or switching storage roots.
 
-Promote a verified, reusable finding through the [durable-lesson route](../SKILL.md#durable-lessons) when it would change future behavior. A report alone does not require a lesson or shared-bundle initialization. Keep the original report in its user-level tracker.
-
-Explicit user requests to investigate, consolidate, or migrate historical reports are separate maintenance tasks. Routine issue reporting never requires a full-file read.
+A verified incident may yield a non-obvious reusable lesson through the [durable-lesson route](../SKILL.md#durable-lessons). Keep that lesson only when it would change future behavior; do not turn every deleted incident into a lesson.
 
 ## Report format
 
-Use this format, normally five lines plus a separating blank line:
-
 ```markdown
-## <UTC timestamp> | <open, workaround, or resolved> | <report ID>
-- Context: <skill; repository/PR or task; failing command or step>
-- Failure: <error class/code and short sanitized message; observed impact>
-- Outcome: <workaround or fix and observed result, or "Not resolved">
-- Related: <prior report ID or source, only for a follow-up/import>
+## <UTC timestamp> | <open or workaround> | <report ID>
+- Context: <affected component; repository or task; operation and version when useful>
+- Failure: <observed defect and remaining impact; short sanitized evidence>
+- Outcome: <what was tried and what remains unverified or broken>
+- Next: <specific repair or diagnostic; affected instruction, tool, configuration, or resource>
 ```
 
-Omit `Related` when it does not apply. Use an ID such as `cpr-loop-20260907T212306Z`, with a short suffix if needed to distinguish reports made at the same time. A follow-up has its own timestamp and ID and references the earlier one. `workaround` means the task can proceed but the underlying failure remains; `resolved` requires observed verification. Keep hypotheses labeled as hypotheses. Record a version or commit in Context when it helps reproduce the failure.
-
-Include only the relevant command shape and error excerpt. Omit credentials, tokens, authorization headers, sensitive payloads, and full tool transcripts. Reporting does not authorize retrying a failed mutation or changing permissions.
-
-For shell appends, quote the destination and use a literal heredoc so report text cannot execute as shell code:
-
-```bash
-mkdir -p "$HOME/.agents/memory/kaizen/issues"
-cat >> "$HOME/.agents/memory/kaizen/issues/$topic.md" <<'REPORT'
-
-## 2026-09-07T21:23:06Z | open | cpr-loop-20260907T212306Z
-- Context: cpr-loop; owner/repo PR 123; copilot-review.sh status
-- Failure: GraphQL validation error; review state unavailable.
-- Outcome: Not resolved. No review request sent.
-REPORT
-```
-
-The sample is a template, not an incident to append. Substitute actual observations and a fresh timestamp. Routine reporting is complete when the append succeeds, a recent duplicate is skipped, or a write failure is disclosed.
+Use the actual current UTC timestamp and an ID such as `cpr-loop-20260912T180000Z`. Add `Related` only when another retained issue or artifact supplies needed evidence. Keep hypotheses labeled. Omit secrets, credentials, sensitive payloads, and full transcripts. Use native append or a quoted destination and literal heredoc for shell appends so report text cannot execute as code.

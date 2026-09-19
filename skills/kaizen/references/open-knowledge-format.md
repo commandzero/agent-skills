@@ -4,9 +4,9 @@ Use this reference when reading or changing durable lessons in `~/.agents/memory
 
 ## Issue trackers and lessons
 
-[Automated issue tracking](issues.md) writes append-only reports under `~/.agents/memory/kaizen/issues/`. The `issues/` directory is excluded from the OKF lesson bundle. Do not apply concept frontmatter, index updates, newest-first log ordering, or read-back validation to execution trackers. Routine reporting does not require reading or initializing this bundle.
+[Automated issue tracking](issues.md) keeps actionable unresolved reports under `~/.agents/memory/kaizen/issues/`. The `issues/` directory is excluded from the OKF lesson bundle. Do not apply concept frontmatter, index updates, or newest-first log ordering to execution trackers. Follow the issue reference for targeted update and removal checks. Routine reporting does not require reading or initializing this bundle.
 
-When an incident yields a verified, reusable lesson, record that lesson through the [durable-lesson route](../SKILL.md#durable-lessons). Keep the user-level report in place and apply the OKF rules below only to the lesson.
+When an incident yields a verified, reusable lesson, record that lesson through the [durable-lesson route](../SKILL.md#durable-lessons). Remove the issue once its fix is verified; apply the OKF rules below only to the durable lesson.
 
 ## Bundle shape
 
