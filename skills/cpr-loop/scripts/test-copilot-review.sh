@@ -22,6 +22,16 @@ if [[ "$*" = *'--method POST'* ]]; then
   printf 'write\n' >> "$CPR_TEST_DIR/writes"
   [ ! -f "$CPR_TEST_DIR/fail-write" ] || { printf 'connection lost\n' >&2; exit 1; }
   printf '{"number":1,"head":{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"requested_reviewers":[{"login":"copilot-pull-request-reviewer[bot]"}]}\n'
+elif [[ "$*" = *'--method PATCH repos/owner/repo/pulls/1 '*'body=@'* ]]; then
+  # Body writes are REST-only; store the file GitHub would receive.
+  printf 'write\n' >> "$CPR_TEST_DIR/writes"
+  args="$*"
+  file=${args##*body=@}
+  cp "$file" "$CPR_TEST_DIR/body"
+  tq -n -o json --arg body "$(cat "$file")" '{number:1,html_url:"https://github.com/owner/repo/pull/1",body:$body}'
+elif [ "$*" = 'api repos/owner/repo/pulls/1' ]; then
+  [ ! -f "$CPR_TEST_DIR/fail-readback" ] || { printf '{"number":1,"body":"stale body"}\n'; exit 0; }
+  tq -n -o json --arg body "$(cat "$CPR_TEST_DIR/body")" '{number:1,body:$body}'
 elif [[ "$*" = *'mutation('* ]]; then
   printf 'write\n' >> "$CPR_TEST_DIR/writes"
   printf '{"data":{"resolveReviewThread":{"thread":{"id":"THREAD1","isResolved":true}}}}\n'
@@ -40,7 +50,7 @@ chmod +x "$work/bin/rtk" "$work/bin/gh"
 tq -n -o json '{data:{repository:{pullRequest:{id:"PR1",headRefOid:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",state:"OPEN",isDraft:false,url:"https://github.com/owner/repo/pull/1",reviews:{nodes:[{id:"REVIEW1",author:{login:"Copilot"},state:"COMMENTED",submittedAt:"2026-09-05T03:54:44Z",body:"Approval recommended",url:"review-url",isMinimized:false,commit:{oid:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}],pageInfo:{hasNextPage:false,endCursor:"R1"}},reviewThreads:{nodes:[],pageInfo:{hasNextPage:false,endCursor:"T1"}},reviewRequests:{nodes:[],pageInfo:{hasNextPage:false,endCursor:"Q1"}},timelineItems:{nodes:[{createdAt:"2026-09-05T03:49:07Z",requestedReviewer:{login:"copilot-pull-request-reviewer"}}],pageInfo:{hasNextPage:false,endCursor:"E1"}}}}}}' > "$work/base.json"
 tests=0
 reset_case() {
-  rm -f "$work/1.json" "$work/2.json" "$work/3.json" "$work/fail-read" "$work/fail-write"
+  rm -f "$work/1.json" "$work/2.json" "$work/3.json" "$work/fail-read" "$work/fail-write" "$work/fail-readback" "$work/body"
   cp "$work/base.json" "$work/default.json"
   printf '0\n' > "$work/count"
   : > "$work/writes"
@@ -58,7 +68,8 @@ run_case() {
   fi
   tests=$((tests+1))
 }
-assert_output() { tq -i toon-seq -e "$1" "$work/out" >/dev/null; }
+# tq 0.4.0 `-x` emits plain TOON for displayed records, not RS-framed toon-seq.
+assert_output() { tq -i toon -e "$1" "$work/out" >/dev/null; }
 no_writes() { [ ! -s "$work/writes" ] || { printf 'Unexpected write\n' >&2; exit 1; }; }
 
 reset_case
@@ -224,5 +235,26 @@ reset_case
 fixture '.data.repository.pullRequest.reviews.nodes[0].commit.oid = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"'
 run_case 3 verify
 assert_output '.latest_copilot_review == null'
+no_writes
+
+# Body updates bypass `gh pr edit` (broken on GitHub CLI < 2.72) with one REST
+# PATCH, then compare GitHub's copy against the file before reporting success.
+reset_case
+printf '## Summary\n\nMultiline body with `code`.\n\nAssisted by: Cursor with Claude Fable 5.1\n' > "$work/body.md"
+run_case 0 body --body-file "$work/body.md"
+assert_output '.action == "body_updated" and .number == 1 and .url == "https://github.com/owner/repo/pull/1" and .body_length > 0'
+[ "$(< "$work/writes")" = write ]
+cmp -s "$work/body" "$work/body.md"
+if rg -q 'pr edit' "$work/calls"; then printf 'Unexpected gh pr edit call\n' >&2; exit 1; fi
+
+reset_case
+touch "$work/fail-readback"
+run_case 1 body --body-file "$work/body.md"
+rg -q 'Read-back body differs' "$work/err"
+
+reset_case
+run_case 64 body
+no_writes
+run_case 64 body --body-file "$work/missing.md"
 no_writes
 printf 'PASS: %s offline helper regression checks\n' "$tests"

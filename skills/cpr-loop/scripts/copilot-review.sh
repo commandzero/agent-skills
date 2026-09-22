@@ -7,15 +7,16 @@ script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 usage() {
   cat <<'USAGE'
 Usage: copilot-review.sh COMMAND --owner OWNER --repo REPO --pr NUMBER [options]
-Commands: status, ensure, wait, verify, threads, resolve, context
+Commands: status, ensure, wait, verify, threads, resolve, body, context
   ensure   Observe automation for 90s, request once only if still absent.
   wait     Read-only polling, two complete observations before returning.
   verify   Read-only final check including unresolved threads on any commit.
   threads  Show up to 10 unresolved Copilot threads, newest first.
   resolve  Requires --thread-id ID; verifies PR membership before mutation.
+  body     Requires --body-file FILE; REST PATCH of the PR body, then read-back.
   context  Local repository metadata; --owner/--repo optional, --pr optional.
 Options: --head SHA --grace SECONDS --interval SECONDS --max-wait SECONDS
-         --offset N --thread-id ID [repeatable]
+         --offset N --thread-id ID [repeatable] --body-file FILE
 Exit: 0 success, 1 API/dependency failure, 2 completed with feedback,
       3 incomplete/timeout/draft, 4 head changed, 64 invalid arguments.
 USAGE
@@ -23,8 +24,8 @@ USAGE
 die() { printf '%s\n' "$*" >&2; exit 64; }
 command=${1:---help}
 shift || true
-case "$command" in -h|--help) usage; exit 0;; status|ensure|wait|verify|threads|resolve|context) ;; *) die "Unknown command: $command";; esac
-owner='' repo='' pr='' expected_head='' grace=90 interval=30 max_wait=900 offset=0
+case "$command" in -h|--help) usage; exit 0;; status|ensure|wait|verify|threads|resolve|body|context) ;; *) die "Unknown command: $command";; esac
+owner='' repo='' pr='' expected_head='' grace=90 interval=30 max_wait=900 offset=0 body_file=''
 thread_ids=()
 while [ "$#" -gt 0 ]; do
   case "$1" in -h|--help) usage; exit 0;; esac
@@ -35,7 +36,7 @@ while [ "$#" -gt 0 ]; do
     --max-wait) max_wait=$2;;
     --initial-wait) printf 'Legacy --initial-wait is ignored; polling starts immediately.\n' >&2;;
     --offset) offset=$2;;
-    --thread-id) thread_ids+=("$2");; *) die "Unknown option: $1";;
+    --thread-id) thread_ids+=("$2");; --body-file) body_file=$2;; *) die "Unknown option: $1";;
   esac
   shift 2
 done
@@ -67,6 +68,19 @@ fi
 if [ "$command" = resolve ]; then
   [ "${#thread_ids[@]}" -gt 0 ] || die 'Supply --thread-id.'
   for id in "${thread_ids[@]}"; do [[ "$id" =~ ^[A-Za-z0-9_=-]+$ ]] || die 'Invalid thread ID.'; done
+fi
+if [ "$command" = body ]; then
+  [ -n "$body_file" ] || die 'Supply --body-file FILE.'
+  [ -f "$body_file" ] && [ -r "$body_file" ] || die "Cannot read body file: $body_file"
+  # `gh pr edit` on GitHub CLI releases before 2.72 queries the removed
+  # Projects (classic) projectCards field and fails before writing. PATCH only
+  # the body over REST, then read it back so the caller verifies GitHub's copy.
+  expected=$(cat -- "$body_file")
+  api --method PATCH "repos/$owner/$repo/pulls/$pr" -F "body=@$body_file" |
+    tq -x '{action:"body_updated",number,url:.html_url,body_length:(.body|length)}'
+  actual=$(api "repos/$owner/$repo/pulls/$pr" | tq -r '.body')
+  [ "$actual" = "$expected" ] || { printf 'Read-back body differs from %s.\n' "$body_file" >&2; exit 1; }
+  exit 0
 fi
 
 # Literal GraphQL documents keep $variables out of shell expansion. String
