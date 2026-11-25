@@ -1,6 +1,6 @@
 ---
 name: repo-man
-description: Apply team standards when contributing to or creating repositories, audit repository compliance, and maintain standards in a shared OKF bundle.
+description: Apply team repository standards, audit compliance, maintain shared guidance, and clean up branches after a merged PR when requested.
 ---
 
 # Repository management
@@ -27,6 +27,8 @@ For new repositories, establish ownership, role, interfaces, and release model. 
 
 Run applicable preflight checks and documentation PR checks. Validate changed OKF bundles as described below. Follow declared boundaries rather than assuming every `docs/` directory is a bundle.
 
+For an OpenSpec-associated contribution, follow the selected bundle's applicable OpenSpec management policy (the local default is linked from that bundle's `standards/index.md`). Distinguish review-phase checks from merge readiness: an unfinished associated change's completion gate need not pass to open or review its PR, but remains required before authorized merge. Establish the results of other required checks independently if that expected failure stops aggregate preflight.
+
 ## Audit a repository
 
 Select applicable standards using the guidance above. For each requirement, inspect implementation and configuration, then run relevant checks within the task's scope. Report findings as met, unmet, unverified, or not applicable, with evidence and reasons. Distinguish adopted requirements from draft recommendations. State coverage and blocked checks; passing selected checks does not establish whole-repository compliance. Audit findings do not authorize fixes.
@@ -43,3 +45,7 @@ Update shared guidance for accepted decisions, requested proposals, stale rules,
 6. Run the team's validator on the complete declared bundle. Without an entry point, use `okf validate <bundle-root>`. For a partial-directory bundle, stage included paths with their relative layout preserved and validate that directory. Exclude tooling and working material per the boundary. Fix errors and actionable warnings; assess informational findings against team policy.
 
 Finish with discoverable guidance, accurate provenance and adoption status, preserved sources, and reported validation results. Name blocked checks and decisions awaiting review.
+
+## Post-PR merge cleanup
+
+When asked to clean up a merged PR's feature branch while keeping its worktree, run [post-pr-merge-cleanup.sh](scripts/post-pr-merge-cleanup.sh) from that worktree with the PR number or URL. The script checks the merge, current branch and commit, clean worktree, and remote base before detaching at the merge commit and deleting the local and remote feature branches. Use `--dry-run` to preview. It requires Git, GitHub CLI authentication, and `tq`; the remote defaults to `origin` and can be selected with `--remote NAME`.

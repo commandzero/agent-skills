@@ -1,6 +1,6 @@
 interface:
   display_name: "Repository management"
-  short_description: "Apply repository standards and record audit findings"
+  short_description: "Manage repository standards and merged PR cleanup"
   default_prompt: "Use $repo-man to audit this repository against its applicable standards and record the findings."
 
 policy:
