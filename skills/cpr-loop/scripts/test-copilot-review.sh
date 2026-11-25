@@ -237,6 +237,24 @@ run_case 3 verify
 assert_output '.latest_copilot_review == null'
 no_writes
 
+# A summary-only finding has no thread, so the verdict alone keeps the review
+# from counting as clean.
+reset_case
+fixture '.data.repository.pullRequest.reviews.nodes[0].body = "### 🟢 Approval recommended\nNo active review issues."'
+run_case 0 verify
+assert_output '.verdict == "approval_recommended" and .clean'
+fixture '.data.repository.pullRequest.reviews.nodes[0].body = "### 🔵 Needs a closer look\nThe guard misses parent segments.\n**No open issues**"'
+run_case 2 verify
+assert_output '.verdict == "needs_closer_look" and (.clean | not) and .complete and .unresolved_count == 0'
+run_case 2 wait --interval 1 --max-wait 3
+fixture '.data.repository.pullRequest.reviews.nodes[0].body = "### 🟡 Changes recommended\nGuard the index."'
+run_case 2 verify
+assert_output '.verdict == "changes_recommended" and (.clean | not)'
+fixture '.data.repository.pullRequest.reviews.nodes[0].body = "Summary\n\nAn earlier round said \"Needs a closer look\"."'
+run_case 0 verify
+assert_output '.verdict == null and .clean'
+no_writes
+
 # Body updates bypass `gh pr edit` (broken on GitHub CLI < 2.72) with one REST
 # PATCH, then compare GitHub's copy against the file before reporting success.
 reset_case

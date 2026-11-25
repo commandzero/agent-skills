@@ -135,7 +135,7 @@ fetch_state() {
   state=$(printf '%s\n' "$payload" | tq -e -o json -c -f "$script_dir/review-state.tq") || return 1
 }
 display() {
-  printf '%s\n' "$state" | tq -x --argjson offset "$offset" '{url,head,reviewable,latest_copilot_request_at,in_flight,complete,clean,unresolved_count,latest_copilot_review} + {threads: .threads[$offset:$offset+10], next_offset: (if (.threads | length) > $offset+10 then $offset+10 else null end)}'
+  printf '%s\n' "$state" | tq -x --argjson offset "$offset" '{url,head,reviewable,latest_copilot_request_at,in_flight,complete,clean,verdict,unresolved_count,latest_copilot_review} + {threads: .threads[$offset:$offset+10], next_offset: (if (.threads | length) > $offset+10 then $offset+10 else null end)}'
 }
 flag() { printf '%s\n' "$state" | tq -e ".$1" >/dev/null; }
 check_ready() {
