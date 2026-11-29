@@ -90,6 +90,6 @@ After `verify` succeeds, sync and archive only if `latest_copilot_review.body` f
 
 Report the PR URL, reviewed SHA, remaining feedback, and sync/archive outcome. Identify any later spec-only head SHA separately from the Copilot-reviewed SHA.
 
-For implementation evidence and known failure cases, read [references/api-contract.md](references/api-contract.md). Run `scripts/test-copilot-review.sh` after modifying the helper.
+For implementation evidence and known failure cases, read [references/api-contract.md](references/api-contract.md). Run `scripts/copilot-review-test.sh` after modifying the helper.
 
 The former request, wait, and resolve scripts delegate to this dispatcher. The request wrapper now runs `ensure`. The resolve wrapper additionally requires owner, repository, and PR arguments. Legacy `--initial-wait` is accepted with a notice and immediate polling.
