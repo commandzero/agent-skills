@@ -53,6 +53,38 @@ Agents can also select these skills when their descriptions match the task.
 Each skill has shared YAML frontmatter in `SKILL.md`.
 Codex UI metadata lives in `agents/openai.yaml` inside each skill directory.
 
+## Validate locally
+
+With Bash 3.2+, [tq](https://github.com/commandzero/tq) 0.5.0, and ShellCheck
+on `PATH`, run from the checkout root:
+
+```bash
+bash scripts/preflight.sh
+```
+
+This checks skill frontmatter and Codex UI metadata, runs Bash syntax checks
+and ShellCheck, and exercises the cpr-loop helper against local `gh` and `rtk`
+stubs. The preflight requires no network access or GitHub credentials. GitHub
+handles live Copilot review delivery and PR state.
+
+To smoke-test distribution, install a copy from the candidate checkout into
+a temporary project with the same [skills CLI](https://github.com/vercel-labs/skills)
+used above. The first invocation may download the CLI from npm.
+
+```bash
+(
+  set -e
+  source_dir=$PWD
+  smoke_dir=$(mktemp -d)
+  trap 'rm -rf -- "$smoke_dir"' EXIT
+  cd "$smoke_dir"
+  export DISABLE_TELEMETRY=1
+  npx --yes skills@latest add "$source_dir" --copy --agent codex claude-code --skill '*' --yes
+  npx --yes skills@latest list --agent codex claude-code
+  bash .agents/skills/cpr-loop/scripts/copilot-review-test.sh
+)
+```
+
 ## Local memory
 
 Kaizen and repo-man keep their artifacts in user-level directories across all
