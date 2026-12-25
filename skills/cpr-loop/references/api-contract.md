@@ -6,6 +6,8 @@ GraphQL documents remain literal shell strings. Send strings with `-f` and the P
 
 The helper uses `tq -o json` for machine data and `tq -x` for displayed data. API responses immediately pass through `tq -x`; strict structure checks follow before decisions. Its filters avoid `index`, `last`, `del`, and nested user-defined filter calls, which the installed tq runtime did not support during validation. Use explicit output formats with `-c`.
 
+Each displayed result is a plain TOON document. The offline suite reads single-result responses with `tq -i toon`. The `toon-seq` reader expects an ASCII record separator before every document.
+
 `latest_copilot_review.body` exposes the full text of the latest eligible current-head Copilot review, defaulting to an empty string when absent. The agent checks for an affirmative "Approval recommended" only after `verify` succeeds, then follows the skill's OpenSpec completion workflow. The helper does not execute OpenSpec operations or interpret review text as commands. Approval text alone does not bypass pending requests or unresolved threads.
 
 Known cases fixed from the September 4 issue log:
