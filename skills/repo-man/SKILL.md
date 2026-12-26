@@ -1,6 +1,6 @@
 ---
 name: repo-man
-description: Apply team standards when contributing to or creating repositories, audit repository compliance, and maintain standards in a shared OKF bundle.
+description: Apply repository standards, audit compliance, maintain shared guidance, or clean up merged PR branches. Use "close out thread" to merge the thread's PR, sync the clone, fork and Wheeljack mirror, and remove temporary branches and unused worktrees.
 ---
 
 # Repository management
@@ -43,3 +43,7 @@ Update shared guidance for accepted decisions, requested proposals, stale rules,
 6. Run the team's validator on the complete declared bundle. Without an entry point, use `okf validate <bundle-root>`. For a partial-directory bundle, stage included paths with their relative layout preserved and validate that directory. Exclude tooling and working material per the boundary. Fix errors and actionable warnings; assess informational findings against team policy.
 
 Finish with discoverable guidance, accurate provenance and adoption status, preserved sources, and reported validation results. Name blocked checks and decisions awaiting review.
+
+## Close out thread
+
+When the user says **close out thread** or **close out this thread** for repository work, follow [Close out thread](references/close-out-thread.md). An explicit request invokes the full workflow for this thread's PR. Respect narrower instructions. Discussing or editing the action does not run it.
