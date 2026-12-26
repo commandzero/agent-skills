@@ -49,5 +49,13 @@ find scripts skills -type f -name '*.sh' -print0 |
     shellcheck --shell=bash "$script"
   done
 
-bash skills/cpr-loop/scripts/copilot-review-test.sh
+# Test each packaged skill with no sibling skills available.
+isolated=$(mktemp -d)
+trap 'rm -rf -- "$isolated"' EXIT
+for skill in cpr-loop codex-review; do
+  mkdir "$isolated/$skill"
+  cp -R "skills/$skill" "$isolated/$skill/"
+done
+bash "$isolated/cpr-loop/cpr-loop/scripts/copilot-review-test.sh"
+bash "$isolated/codex-review/codex-review/scripts/codex-review-test.sh"
 bash scripts/post-pr-cleanup-test.sh

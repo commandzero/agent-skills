@@ -6,13 +6,13 @@ set -euo pipefail
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 usage() {
   cat <<'USAGE'
-Usage: review.sh [--provider codex|copilot] COMMAND --owner OWNER --repo REPO --pr NUMBER [options]
-Default: Codex. Use --provider copilot only for explicit Copilot review.
+Usage: review.sh COMMAND --owner OWNER --repo REPO --pr NUMBER [options]
+Reviewer: Copilot
 Commands: status, ensure, wait, verify, threads, resolve, body, context
   ensure   Observe automation for 90s, request once only if still absent.
   wait     Read-only polling, two complete observations before returning.
   verify   Read-only final check including unresolved threads on any commit.
-  threads  Show up to 10 unresolved provider threads, newest first.
+  threads  Show up to 10 unresolved Copilot threads, newest first.
   resolve  Requires --thread-id ID; verifies PR membership before mutation.
   body     Requires --body-file FILE; REST PATCH of the PR body, then read-back.
   context  Local repository metadata; --owner/--repo optional, --pr optional.
@@ -23,9 +23,10 @@ Exit: 0 success, 1 API/dependency failure, 2 completed with feedback,
 USAGE
 }
 die() { printf '%s\n' "$*" >&2; exit 64; }
-provider=codex
+# Accept the former explicit Copilot invocation without enabling provider switching.
 if [ "${1:-}" = --provider ]; then
-  case "${2:-}" in codex|copilot) provider=$2; shift 2;; *) die 'Expected codex or copilot.';; esac
+  [ "${2:-}" = copilot ] || die 'CPR-loop only supports Copilot.'
+  shift 2
 fi
 command=${1:---help}
 shift || true
@@ -94,7 +95,6 @@ review_fields='nodes { id author { __typename login } state submittedAt body url
 thread_fields='nodes { id isResolved isOutdated path line comments(first:1) { nodes { databaseId createdAt author { __typename login } body url pullRequestReview { state commit { oid } } } } } pageInfo { hasNextPage endCursor }'
 request_fields='nodes { requestedReviewer { __typename ... on Bot { login } ... on User { login } ... on Team { slug } } } pageInfo { hasNextPage endCursor }'
 timeline_fields='nodes { ... on ReviewRequestedEvent { createdAt requestedReviewer { __typename ... on Bot { login } ... on User { login } ... on Team { slug } } } } pageInfo { hasNextPage endCursor }'
-comment_fields='nodes { id author { __typename login } createdAt updatedAt isMinimized body url } pageInfo { hasNextPage endCursor }'
 metadata='id headRefOid state isDraft url'
 graphql() {
   local result
@@ -115,15 +115,9 @@ fetch_state() {
   local connections filter
   query="$query $metadata reviews(first:100){$review_fields} reviewThreads(first:100){$thread_fields}"
   connections=(reviews reviewThreads)
-  if [ "$provider" = codex ]; then
-    query="$query comments(first:100){$comment_fields} }}}"
-    connections+=(comments)
-    filter='codex-state.tq'
-  else
-    query="$query reviewRequests(first:100){$request_fields} timelineItems(first:100,itemTypes:[REVIEW_REQUESTED_EVENT]){$timeline_fields} }}}"
-    connections+=(reviewRequests timelineItems)
-    filter='review-state.tq'
-  fi
+  query="$query reviewRequests(first:100){$request_fields} timelineItems(first:100,itemTypes:[REVIEW_REQUESTED_EVENT]){$timeline_fields} }}}"
+  connections+=(reviewRequests timelineItems)
+  filter='review-state.tq'
   payload=$(pr_query "$query") || return 1
   payload=$(printf '%s\n' "$payload" | tq -e -o json -c '.data.repository.pullRequest // error("PR not found or inaccessible")') || return 1
   current_head=$(printf '%s\n' "$payload" | tq -r '.headRefOid')
@@ -134,7 +128,6 @@ fetch_state() {
   for connection in "${connections[@]}"; do
     printf '%s\n' "$payload" | tq -e --arg c "$connection" '(.[$c].nodes | type) == "array" and (.[$c].pageInfo.hasNextPage | type) == "boolean"' >/dev/null || return 1
     case "$connection" in
-      comments) fields=$comment_fields; extra=;;
       reviews) fields=$review_fields; extra=;; reviewThreads) fields=$thread_fields; extra=;;
       reviewRequests) fields=$request_fields; extra=;; timelineItems) fields=$timeline_fields; extra=',itemTypes:[REVIEW_REQUESTED_EVENT]';;
     esac
@@ -155,10 +148,6 @@ fetch_state() {
   state=$(printf '%s\n' "$payload" | tq -e -o json -c -f "$script_dir/$filter") || return 1
 }
 display() {
-  if [ "$provider" = codex ]; then
-    printf '%s\n' "$state" | tq -x --argjson offset "$offset" '{url,head,reviewable,latest_request_at,in_flight,complete,clean,unresolved_count,latest_codex_review,reviews} + {threads:.threads[$offset:$offset+10], next_offset:(if (.threads | length) > $offset+10 then $offset+10 else null end)}'
-    return
-  fi
   printf '%s\n' "$state" | tq -x --argjson offset "$offset" '{url,head,reviewable,latest_copilot_request_at,in_flight,complete,clean,verdict,unresolved_count,latest_copilot_review} + {threads: .threads[$offset:$offset+10], next_offset: (if (.threads | length) > $offset+10 then $offset+10 else null end)}'
 }
 flag() { printf '%s\n' "$state" | tq -e ".$1" >/dev/null; }
@@ -190,26 +179,15 @@ case "$command" in
     done
     # The last snapshot is the pre-mutation check. A transport error never
     # retries a write: it may already have reached GitHub.
-    if [ "$provider" = codex ]; then
-      flag requestable || { display; exit 3; }
-      body=$(printf '@codex review\n\n<!-- cpr-loop-head: %s -->' "$expected_head")
-      api --method POST "repos/$owner/$repo/issues/$pr/comments" -f body="$body" |
-        tq -x -e 'select(.id != null) | {action:"requested_once",comment_id:.id}'
-      exit 0
-    fi
-    api --method POST "repos/$owner/$repo/pulls/$pr/requested_reviewers" -f 'reviewers[]=copilot-pull-request-reviewer[bot]' |
-      tq -x '{action:"requested_once",number,head:.head.sha,requested_reviewers:[.requested_reviewers[]?.login]}'
+    api --method POST "repos/$owner/$repo/pulls/$pr/copilot-code-review" |
+      tq -x -e --arg head "$expected_head" --argjson number "$pr" 'select(.state == "PENDING" and .node_id != null) | {action:"requested_once",number:$number,head:$head}' || exit 1
     ;;
   wait)
     deadline=$(( $(date +%s) + max_wait ))
     confirmed=
     while true; do
       if flag complete; then
-        if [ "$provider" = codex ]; then
-          review=$(printf '%s\n' "$state" | tq -r '.latest_codex_review.updatedAt')
-        else
-          review=$(printf '%s\n' "$state" | tq -r '.latest_copilot_review.id')
-        fi
+        review=$(printf '%s\n' "$state" | tq -r '.latest_copilot_review.id')
         if [ "$confirmed" = "$review" ]; then check_ready; exit $?; fi
         confirmed=$review
       else confirmed=; fi
@@ -219,12 +197,10 @@ case "$command" in
     done
     ;;
   resolve)
-    ids=copilot_thread_ids
-    [ "$provider" != codex ] || ids=thread_ids
     # Validate every requested ID before resolving any. Membership includes
     # already-resolved threads so retries remain idempotent.
     for id in "${thread_ids[@]}"; do
-      printf '%s\n' "$state" | tq -e --arg id "$id" --arg ids "$ids" 'any(.[$ids][]; . == $id)' >/dev/null || die "Not a $provider thread on this PR: $id"
+      printf '%s\n' "$state" | tq -e --arg id "$id" 'any(.copilot_thread_ids[]; . == $id)' >/dev/null || die "Not a Copilot thread on this PR: $id"
     done
     for id in "${thread_ids[@]}"; do
       graphql -f query='mutation($threadId:ID!){resolveReviewThread(input:{threadId:$threadId}){thread{id isResolved}}}' -f threadId="$id" |

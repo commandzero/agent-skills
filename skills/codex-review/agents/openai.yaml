@@ -1,0 +1,7 @@
+interface:
+  display_name: "Codex Review"
+  short_description: "Resolve Codex review feedback and verify final CI"
+  default_prompt: "Use $codex-review to request or reuse a Codex review of this PR, address feedback, and verify the final commit and CI."
+
+policy:
+  allow_implicit_invocation: true

@@ -6,7 +6,7 @@
    | {id,url,updatedAt,body,code_review:$code}] | sort_by(.updatedAt) | (.[-1] // null) as $summary
 | ($summary.code_review // {}) as $review
 | [$comments[] | select((.body | split("\n") | .[0] | ascii_downcase) == "@codex review")
-   | select((.body | contains("<!-- cpr-loop-head: ") | not) or (.body | contains($pr.headRefOid)))
+   | select(((.body | (contains("<!-- cpr-loop-head: ") or contains("<!-- codex-review-head: "))) | not) or (.body | contains($pr.headRefOid)))
    | .createdAt] | max as $requested
 | [$pr.reviews.nodes[] | select(.author.__typename == "Bot" and (.author.login == "chatgpt-codex-connector" or .author.login == "chatgpt-codex-connector[bot]"))
    | select(.isMinimized != true and .state != "DISMISSED" and .commit.oid == $pr.headRefOid)] as $reviews

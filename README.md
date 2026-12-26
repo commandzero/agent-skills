@@ -12,7 +12,7 @@ Install [Node.js](https://nodejs.org/) with npm, then use the
 npx skills@latest add commandzero/agent-skills --global
 ```
 
-Install all 3 skills for Codex and Claude Code:
+Install all 4 skills for Codex and Claude Code:
 
 ```bash
 npx skills@latest add commandzero/agent-skills --global --agent codex claude-code --skill '*' --yes
@@ -35,7 +35,8 @@ This repository does not require a separate npm package or build step.
 
 | Skill | Purpose | Requirements |
 | --- | --- | --- |
-| [cpr-loop](skills/cpr-loop/SKILL.md) | Review with Codex by default or Copilot on request, address feedback, and verify final CI. | Bash, Git, authenticated GitHub CLI, `tq`, and access to the selected reviewer. RTK is optional for the helper. |
+| [cpr-loop](skills/cpr-loop/SKILL.md) | Run the Copilot Review Loop and verify final CI. | Bash, Git, authenticated GitHub CLI, `tq`, and Copilot code review access. |
+| [codex-review](skills/codex-review/SKILL.md) | Run Codex Review and verify final CI. | Bash, Git, authenticated GitHub CLI, `tq`, and the Codex connector for the repository. |
 | [kaizen](skills/kaizen/SKILL.md) | Track actionable unresolved issues and retain reusable corrections, preferences, and decisions. | Write access to user-level memory. |
 | [repo-man](skills/repo-man/SKILL.md) | Apply standards, audit repositories, and [close out a PR thread](skills/repo-man/references/close-out-thread.md). | Your own standards bundle and its validation tools. Uses `okf` when no bundle validator is supplied. |
 
@@ -46,11 +47,18 @@ It does not install those tools or a private standards bundle.
 
 ## Use
 
-In Codex, invoke a skill with `$cpr-loop`, `$kaizen`, or `$repo-man`.
-In Claude Code, use `/cpr-loop`, `/kaizen`, or `/repo-man`.
+In Codex, invoke a skill with `$cpr-loop`, `$codex-review`, `$kaizen`, or `$repo-man`.
+In Claude Code, use `/cpr-loop`, `/codex-review`, `/kaizen`, or `/repo-man`.
 Agents can also select these skills when their descriptions match the task.
 
-For an explicit Copilot review, ask `$cpr-loop` to use Copilot or run `scripts/review.sh --provider copilot` from that skill with the desired command. The older Copilot commands still select Copilot.
+Install either review skill independently or both together. Use `$cpr-loop` for
+GitHub Copilot and `$codex-review` for Codex. For generic review requests, you
+can record your preferences by PR base owner in `~/.agents/review-routing.md`.
+The base owner is the upstream organization when submitting from a fork.
+
+If you used the combined skill, move Codex calls to
+`skills/codex-review/scripts/review.sh`. The CPR-loop dispatcher and its legacy
+entry points now use Copilot exclusively. Neither skill falls back to the other.
 
 Each skill has shared YAML frontmatter in `SKILL.md`.
 Codex UI metadata lives in `agents/openai.yaml` inside each skill directory.
@@ -84,6 +92,7 @@ used above. The first invocation may download the CLI from npm.
   npx --yes skills@latest add "$source_dir" --copy --agent codex claude-code --skill '*' --yes
   npx --yes skills@latest list --agent codex claude-code
   bash .agents/skills/cpr-loop/scripts/copilot-review-test.sh
+  bash .agents/skills/codex-review/scripts/codex-review-test.sh
 )
 ```
 

@@ -40,7 +40,7 @@ For example, if the discovered path is `/home/alex/.agents/skills/cpr-loop` and 
 
 ## Script Rules
 
-The examples cover the shared dispatcher for Codex and Copilot. If you only use the legacy Copilot entry point, substitute `copilot-review.sh` for `review.sh`. Keep the permission scoped to the command you actually invoke.
+These examples cover the Copilot dispatcher. If you only use the legacy Copilot entry point, substitute `copilot-review.sh` for `review.sh`. Keep the permission scoped to the command you actually invoke.
 
 Prefer allowing the packaged helper scripts by absolute path. Do not allow broad shells such as `Shell(bash)`, `Shell(zsh)`, or the whole skill directory just to run these helpers.
 

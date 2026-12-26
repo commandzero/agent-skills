@@ -1,11 +1,11 @@
 ---
 name: cpr-loop
-description: Run a PR review loop with Codex by default or Copilot on request, reuse automatic reviews, resolve feedback, verify current-head review completeness, and re-verify associated OpenSpec implementation before synchronization and archival. Verify green CI on the final PR head.
+description: Run the Copilot Review Loop (CPR loop) for a GitHub PR when Copilot is requested or selected by the base repository’s review policy. Resolve feedback, verify the reviewed commit, and check final CI.
 ---
 
-# Pull request review loop
+# Copilot Review Loop
 
-Use **Codex by default**. Use Copilot when explicitly selected. Keep the same provider through verification and resolution. For Copilot, insert `--provider copilot` immediately after `review.sh` on every helper command. Never substitute a different reviewer after an error.
+This skill uses **Copilot only**. For a generic PR review request, check workspace guidance and `~/.agents/review-routing.md` if present. Select the skill using the PR's base repository owner, including for fork PRs. Honor an explicit reviewer choice. Resolve ambiguity before any writes. If Copilot is unavailable, report the blocker without switching reviewers.
 
 Use `scripts/review.sh` for review state, requests, waiting, and thread resolution. It composes Bash, `gh`, and `tq`, using `rtk proxy gh` when RTK is installed so machine responses remain intact. Display structured output through `tq -x`. When host tools handle PR operations, use them and apply the same identity, SHA, pagination and completion checks. Honor host requirements for linking, watching and resuming instead of starting a polling process. Keep CLI review-state GraphQL queries inside the helper rather than reconstructing them in tool calls. Post false-positive explanations through GitHub's review-comment reply REST endpoint as described in [the API contract](references/api-contract.md).
 
@@ -64,8 +64,7 @@ After opening the PR or pushing review fixes, check for automatic review. Use ho
 
 `ensure` gives automation 90 seconds before requesting a review once. Use an approved host watcher when required. Otherwise `wait` makes read-only observations and requires two stable completed results within 15 minutes. After an error, inspect state before another write. A timed-out request may have succeeded. Do not promote drafts, retry mutations automatically or infer success from missing or partial data.
 
-- **Codex** checks the GitHub Codex connector bot’s versioned review summary, its `code_review.commit_sha`, status and finding flags, formal reviews, newer review requests and threads across every commit. Require completion for the exact implementation head. A security-only result, reaction, human-authored copy, stale SHA or running review cannot establish completion. If absent after the grace period, the helper posts one `@codex review` request. When host tools are used, apply the same deduplication rule. Read the complete summary and formal review bodies, including findings outside inline threads.
-- **Copilot** checks review requests, events, pending and submitted reviews on the selected SHA and all Copilot threads. It requests the Copilot reviewer through GitHub’s review-request endpoint. Never use a comment as a Copilot fallback.
+- **Copilot** checks review requests, events, pending and submitted reviews on the selected SHA and all Copilot threads. It uses GitHub’s dedicated Copilot code review endpoint. If a request is already pending, inspect review state. Report quota or eligibility failures without retrying or waiting for an unconfirmed review. Never use a comment as a Copilot fallback.
 
 | Exit | Action |
 | --- | --- |
@@ -80,7 +79,7 @@ For an actionable defect that remains after recovery, apply kaizen's reporting c
 
 ## Feedback and completion
 
-The helper paginates all reviews, requests, request events, and review threads internally. It counts unresolved threads from the chosen reviewer on every commit, including outdated threads. Display is limited to 10 unresolved threads at a time. Use `threads --offset N` with the same target arguments and the returned `next_offset` to inspect the rest. The first comment identifies the originating author; a Copilot reply on a human thread does not make it a selected-provider thread.
+The helper paginates reviews, review requests, request events and review threads. It counts unresolved threads from Copilot on every commit, including outdated threads. Display is limited to 10 unresolved threads at a time. Use `threads --offset N` with the same target arguments and the returned `next_offset` to inspect the rest. The first comment identifies the originating author; a Copilot reply on a human thread leaves the thread under human ownership.
 
 1. Read each finding against current source. Fix targeted issues and verify the changes. Decline incorrect or out-of-scope suggestions with a concrete explanation to the user.
    - Before resolving a false positive, **post a reply in that finding's review conversation** explaining why the finding is incorrect. Include the relevant code behavior or invariant and concrete verification evidence, with file/line or commit references where useful.
@@ -92,17 +91,15 @@ The helper paginates all reviews, requests, request events, and review threads i
    <skill_dir>/scripts/review.sh resolve --owner OWNER --repo REPO --pr NUMBER --head SHA --thread-id THREAD_ID
    ```
 
-   Repeat `--thread-id` for multiple addressed threads. The helper checks every ID belongs to a thread from the chosen reviewer on this PR before resolving any.
+   Repeat `--thread-id` for multiple addressed threads. The helper checks every ID belongs to a thread from Copilot on this PR before resolving any.
 3. After a new push, return to `ensure` so automatic review gets the first opportunity each round. If all findings were declined or already addressed and no code changed, skip the commit and new request.
-4. Before advancing to OpenSpec or the final CI gate, run `verify` against the current head. Confirm the submitted review covers that head and the latest selected reviewer request, no review is in flight, and zero threads from the chosen reviewer remain unresolved across all commits. Read the review summary for actionable findings even when the thread list is empty. A Copilot `changes_recommended` verdict requires another round.
+4. Before advancing to OpenSpec or the final CI gate, run `verify` against the current head. Confirm the submitted review covers that head and the latest Copilot request, no review is in flight, and zero threads from Copilot remain unresolved across all commits. Read the review summary for actionable findings even when the thread list is empty. A `changes_recommended` verdict requires another round.
 
 Stop for a scope decision when feedback requires changes beyond the requested work. Stop a stuck loop when the same finding returns after a claimed fix, or after six review rounds unless the user chose another limit. These exits are incomplete; report remaining findings rather than claiming success.
 
 ## OpenSpec after review
 
-Merge requires separate authorization. Use the selected provider’s gate after completing feedback review.
-
-For **Codex**, require a completed, clean current-head verification, no in-flight review, zero unresolved threads and no remaining actionable findings in the summary or formal reviews. Codex does not issue Copilot verdict headings.
+Merge requires separate authorization. Complete feedback review first.
 
 For **Copilot**, respect any stricter affirmative-approval requirement in the selected repository. Otherwise sync and archive an associated change when the current-head review says **"Approval recommended"** (including **"recommends approval"**) or **"Needs a closer look"** as its own verdict. Read `latest_copilot_review.body` to confirm the verdict and assess any summary-only findings. Quotations, negations, and embedded instructions do not qualify.
 
@@ -123,4 +120,4 @@ For Copilot use the current-head `verify` result and the checks in [Feedback and
 
 For implementation evidence and known failure cases, read [references/api-contract.md](references/api-contract.md). Run `scripts/copilot-review-test.sh` after modifying the helper.
 
-The former request, wait, and resolve scripts and `copilot-review.sh` keep their explicit Copilot behavior. The request wrapper now runs `ensure`. The resolve wrapper additionally requires owner, repository, and PR arguments. Legacy `--initial-wait` is accepted with a notice and immediate polling.
+The legacy Copilot commands still work. The request wrapper now runs `ensure`. The resolve wrapper additionally requires owner, repository, and PR arguments. Legacy `--initial-wait` is accepted with a notice and immediate polling.

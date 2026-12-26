@@ -1,8 +1,8 @@
 # API contract and regression cases
 
-`scripts/review.sh` defaults to Codex. Explicit `--provider copilot` and the legacy Copilot entry points retain the Copilot contract below. The Codex path paginates PR issue comments in addition to formal reviews and threads. Only a GitHub Bot named `chatgpt-codex-connector` can supply a `codex-review-state:v1` summary. Read the latest visible `code_review` object, match its full SHA, require completed status and boolean finding flags, and inspect the body. Reject ambiguous or incomplete results. Queued or running work, a pending review or a newer request prevents completion. An absent current review can trigger one REST issue comment containing `@codex review` and a hidden head marker. All thread mutations verify provider and PR membership before writing. No provider-specific verdict label is needed for Codex.
+`scripts/review.sh` requests Copilot using `POST /repos/{owner}/{repo}/pulls/{pull_number}/copilot-code-review`. Require a pending request with a node ID. A 409 indicates an existing request. Check state before continuing. For a 422, inspect the failure reason, including quota and eligibility. Never retry the write automatically.
 
-The shared dispatcher exposes fixed operations. It takes an explicit owner, repository, PR, and optional expected head. It is not an arbitrary `gh` or GraphQL proxy. REST handles the review-request write and the PR body update. GraphQL handles review state, complete thread pagination, and resolution. No token values or API credentials are managed by the helper.
+The dispatcher exposes fixed operations. It takes an explicit owner, repository, PR, and optional expected head. It is not an arbitrary `gh` or GraphQL proxy. REST handles the review-request write and the PR body update. GraphQL handles review state, complete thread pagination, and resolution. No token values or API credentials are managed by the helper.
 
 False-positive explanations are agent-authored replies, not a dispatcher operation. Use `POST /repos/{owner}/{repo}/pulls/{pull_number}/comments/{comment_id}/replies` with the originating REST `comment_id` returned by `threads`. Confirm the posted explanation belongs to that review conversation before calling the helper's `resolve` operation. A failed or unverified reply must leave the thread unresolved.
 
@@ -42,7 +42,7 @@ Sources:
 
 - [GitHub automatic review configuration](https://docs.github.com/en/copilot/how-tos/copilot-on-github/set-up-copilot/configure-code-review)
 - [GitHub GraphQL pull requests](https://docs.github.com/en/graphql/reference/pulls)
-- [GitHub requested reviewers REST API](https://docs.github.com/en/rest/pulls/review-requests)
+- [GitHub Copilot code review REST API](https://docs.github.com/en/rest/pulls/copilot-code-review)
 - [GitHub CLI PR view fields](https://cli.github.com/manual/gh_pr_view)
 - [GitHub CLI PR creation](https://cli.github.com/manual/gh_pr_create)
 - [GitHub pull requests REST API](https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request)

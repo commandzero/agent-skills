@@ -21,8 +21,9 @@ printf '%s\n' "$*" >> "$CPR_TEST_DIR/calls"
 if [[ "$*" = *'--method POST'* ]]; then
   printf 'write\n' >> "$CPR_TEST_DIR/writes"
   [ ! -f "$CPR_TEST_DIR/fail-write" ] || { printf 'connection lost\n' >&2; exit 1; }
-  if [[ "$*" = *'issues/1/comments'* ]]; then printf '{"id":23}\n'; exit 0; fi
-  printf '{"number":1,"head":{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"requested_reviewers":[{"login":"copilot-pull-request-reviewer[bot]"}]}\n'
+  [[ "$*" = *'repos/owner/repo/pulls/1/copilot-code-review' ]] || exit 92
+  if [ -f "$CPR_TEST_DIR/empty-response" ]; then printf '{}\n'; exit 0; fi
+  printf '{"node_id":"R1","state":"PENDING"}\n'
 elif [[ "$*" = *'--method PATCH repos/owner/repo/pulls/1 '*'body=@'* ]]; then
   # Body writes are REST-only; store the file GitHub would receive.
   printf 'write\n' >> "$CPR_TEST_DIR/writes"
@@ -91,6 +92,7 @@ assert_output '.clean'
 reset_case
 run_helper 0 review.sh --provider copilot verify --owner owner --repo repo --pr 1
 assert_output '.clean and .latest_copilot_review.id == "REVIEW1"'
+run_helper 64 review.sh --provider codex ensure --owner owner --repo repo --pr 1 --grace 0
 run_helper 64 review.sh --provider unknown ensure --owner owner --repo repo --pr 1
 no_writes
 
@@ -174,6 +176,12 @@ no_writes
 
 reset_case
 fixture '.data.repository.pullRequest.reviews.nodes = [] | .data.repository.pullRequest.timelineItems.nodes = []'
+touch "$work/empty-response"
+run_helper 1 review.sh ensure --owner owner --repo repo --pr 1 --grace 0
+[ "$(< "$work/writes")" = write ]
+grep -Fq 'repos/owner/repo/pulls/1/copilot-code-review' "$work/calls"
+rm "$work/empty-response"
+: > "$work/writes"
 touch "$work/fail-write"
 run_case 1 ensure --grace 0
 [ "$(< "$work/writes")" = write ]
@@ -289,58 +297,4 @@ run_case 64 body
 no_writes
 run_case 64 body --body-file "$work/missing.md"
 no_writes
-# Use the default provider through the shared dispatcher.
-codex_case() {
-  local expected=$1 action=$2
-  shift 2
-  run_helper "$expected" review.sh "$action" --owner owner --repo repo --pr 1 "$@"
-}
-codex_fixture() {
-  reset_case
-  fixture '.data.repository.pullRequest.comments = {nodes:[{id:"SUMMARY",author:{__typename:"Bot",login:"chatgpt-codex-connector"},updatedAt:"2026-10-02T00:00:00Z",body:"<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"commit_sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"status\":\"completed\",\"has_any_findings\":false,\"has_unresolved_findings\":false}} -->"}],pageInfo:{hasNextPage:false}}'
-}
-codex_fixture
-codex_case 0 verify
-assert_output '.clean and .complete'
-codex_case 0 ensure --grace 0
-codex_case 4 verify --head bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-no_writes
-sed 's/completed/running/' "$work/default.json" > "$work/1.json"
-cp "$work/1.json" "$work/default.json"
-codex_case 3 verify
-codex_case 0 ensure --grace 0
-no_writes
-codex_fixture
-sed 's/"Bot"/"User"/' "$work/default.json" > "$work/1.json"
-codex_case 3 verify
-no_writes
-codex_fixture
-sed 's/has_unresolved_findings\\":false/has_unresolved_findings\\":true/' "$work/default.json" > "$work/1.json"
-codex_case 2 verify
-no_writes
-codex_fixture
-sed 's/commit_sha\\":\\"aaaa/commit_sha\\":\\"bbbb/' "$work/default.json" > "$work/1.json"
-cp "$work/1.json" "$work/default.json"
-codex_case 3 verify
-codex_case 0 ensure --grace 0
-[ "$(< "$work/writes")" = write ]
-grep -q 'issues/1/comments.*@codex review' "$work/calls"
-codex_fixture
-tq -o json '.data.repository.pullRequest.reviewThreads.nodes = [{id:"THREAD1",isResolved:false,isOutdated:true,comments:{nodes:[{author:{__typename:"Bot",login:"chatgpt-codex-connector"}}]}}]' "$work/default.json" > "$work/1.json"
-cp "$work/1.json" "$work/default.json"
-codex_case 2 verify
-assert_output '.unresolved_count == 1'
-codex_case 64 resolve --thread-id OTHER
-no_writes
-codex_case 0 resolve --thread-id THREAD1
-[ "$(< "$work/writes")" = write ]
-codex_fixture
-tq -o json '.data.repository.pullRequest.comments.nodes += [{author:{login:"dev"},body:"@codex review",createdAt:"2026-10-03T00:00:00Z"}]' "$work/default.json" > "$work/1.json"
-cp "$work/1.json" "$work/default.json"
-codex_case 3 verify
-codex_case 0 ensure --grace 0
-no_writes
-reset_case
-codex_case 1 ensure --grace 0
-no_writes
-printf 'PASS: %s offline helper regression checks\n' "$tests"
+printf 'PASS: %s offline Copilot regression checks\n' "$tests"
