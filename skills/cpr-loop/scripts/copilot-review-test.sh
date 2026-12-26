@@ -21,6 +21,7 @@ printf '%s\n' "$*" >> "$CPR_TEST_DIR/calls"
 if [[ "$*" = *'--method POST'* ]]; then
   printf 'write\n' >> "$CPR_TEST_DIR/writes"
   [ ! -f "$CPR_TEST_DIR/fail-write" ] || { printf 'connection lost\n' >&2; exit 1; }
+  if [[ "$*" = *'issues/1/comments'* ]]; then printf '{"id":23}\n'; exit 0; fi
   printf '{"number":1,"head":{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"requested_reviewers":[{"login":"copilot-pull-request-reviewer[bot]"}]}\n'
 elif [[ "$*" = *'--method PATCH repos/owner/repo/pulls/1 '*'body=@'* ]]; then
   # Body writes are REST-only; store the file GitHub would receive.
@@ -86,6 +87,12 @@ reset_case
 fixture '.data.repository.pullRequest.timelineItems.nodes += [{createdAt:"2026-09-06T00:00:00Z",requestedReviewer:{login:"human"}}]'
 run_case 0 verify
 assert_output '.clean'
+
+reset_case
+run_helper 0 review.sh --provider copilot verify --owner owner --repo repo --pr 1
+assert_output '.clean and .latest_copilot_review.id == "REVIEW1"'
+run_helper 64 review.sh --provider unknown ensure --owner owner --repo repo --pr 1
+no_writes
 
 reset_case
 run_helper 0 request-copilot-review.sh --owner owner --repo repo --pr 1 --grace 0
@@ -244,6 +251,24 @@ run_case 3 verify
 assert_output '.latest_copilot_review == null'
 no_writes
 
+# A summary-only finding has no thread, so the verdict alone keeps the review
+# from counting as clean.
+reset_case
+fixture '.data.repository.pullRequest.reviews.nodes[0].body = "### 🟢 Approval recommended\nNo active review issues."'
+run_case 0 verify
+assert_output '.verdict == "approval_recommended" and .clean'
+fixture '.data.repository.pullRequest.reviews.nodes[0].body = "### 🔵 Needs a closer look\nThe guard misses parent segments.\n**No open issues**"'
+run_case 2 verify
+assert_output '.verdict == "needs_closer_look" and (.clean | not) and .complete and .unresolved_count == 0'
+run_case 2 wait --interval 1 --max-wait 3
+fixture '.data.repository.pullRequest.reviews.nodes[0].body = "### 🟡 Changes recommended\nGuard the index."'
+run_case 2 verify
+assert_output '.verdict == "changes_recommended" and (.clean | not)'
+fixture '.data.repository.pullRequest.reviews.nodes[0].body = "Summary\n\nAn earlier round said \"Needs a closer look\"."'
+run_case 0 verify
+assert_output '.verdict == null and .clean'
+no_writes
+
 # Body updates bypass `gh pr edit` (broken on GitHub CLI < 2.72) with one REST
 # PATCH, then compare GitHub's copy against the file before reporting success.
 reset_case
@@ -263,5 +288,59 @@ reset_case
 run_case 64 body
 no_writes
 run_case 64 body --body-file "$work/missing.md"
+no_writes
+# Use the default provider through the shared dispatcher.
+codex_case() {
+  local expected=$1 action=$2
+  shift 2
+  run_helper "$expected" review.sh "$action" --owner owner --repo repo --pr 1 "$@"
+}
+codex_fixture() {
+  reset_case
+  fixture '.data.repository.pullRequest.comments = {nodes:[{id:"SUMMARY",author:{__typename:"Bot",login:"chatgpt-codex-connector"},updatedAt:"2026-10-02T00:00:00Z",body:"<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"commit_sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"status\":\"completed\",\"has_any_findings\":false,\"has_unresolved_findings\":false}} -->"}],pageInfo:{hasNextPage:false}}'
+}
+codex_fixture
+codex_case 0 verify
+assert_output '.clean and .complete'
+codex_case 0 ensure --grace 0
+codex_case 4 verify --head bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+no_writes
+sed 's/completed/running/' "$work/default.json" > "$work/1.json"
+cp "$work/1.json" "$work/default.json"
+codex_case 3 verify
+codex_case 0 ensure --grace 0
+no_writes
+codex_fixture
+sed 's/"Bot"/"User"/' "$work/default.json" > "$work/1.json"
+codex_case 3 verify
+no_writes
+codex_fixture
+sed 's/has_unresolved_findings\\":false/has_unresolved_findings\\":true/' "$work/default.json" > "$work/1.json"
+codex_case 2 verify
+no_writes
+codex_fixture
+sed 's/commit_sha\\":\\"aaaa/commit_sha\\":\\"bbbb/' "$work/default.json" > "$work/1.json"
+cp "$work/1.json" "$work/default.json"
+codex_case 3 verify
+codex_case 0 ensure --grace 0
+[ "$(< "$work/writes")" = write ]
+grep -q 'issues/1/comments.*@codex review' "$work/calls"
+codex_fixture
+tq -o json '.data.repository.pullRequest.reviewThreads.nodes = [{id:"THREAD1",isResolved:false,isOutdated:true,comments:{nodes:[{author:{__typename:"Bot",login:"chatgpt-codex-connector"}}]}}]' "$work/default.json" > "$work/1.json"
+cp "$work/1.json" "$work/default.json"
+codex_case 2 verify
+assert_output '.unresolved_count == 1'
+codex_case 64 resolve --thread-id OTHER
+no_writes
+codex_case 0 resolve --thread-id THREAD1
+[ "$(< "$work/writes")" = write ]
+codex_fixture
+tq -o json '.data.repository.pullRequest.comments.nodes += [{author:{login:"dev"},body:"@codex review",createdAt:"2026-10-03T00:00:00Z"}]' "$work/default.json" > "$work/1.json"
+cp "$work/1.json" "$work/default.json"
+codex_case 3 verify
+codex_case 0 ensure --grace 0
+no_writes
+reset_case
+codex_case 1 ensure --grace 0
 no_writes
 printf 'PASS: %s offline helper regression checks\n' "$tests"

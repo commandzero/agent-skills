@@ -1,7 +1,7 @@
 interface:
-  display_name: "Copilot PR review loop"
-  short_description: "Address Copilot reviews and verify unresolved threads"
-  default_prompt: "Use $cpr-loop to review this PR, address Copilot feedback, and verify the current commit."
+  display_name: "Pull request review loop"
+  short_description: "Review with Codex or Copilot and check scope before merge"
+  default_prompt: "Use $cpr-loop to review this PR, use Codex unless I select Copilot, address feedback, check review growth, and verify green CI on the final commit."
 
 policy:
   allow_implicit_invocation: true

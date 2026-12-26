@@ -37,18 +37,20 @@ For example, if the discovered path is `/home/alex/.agents/skills/cpr-loop` and 
 
 ## Script Rules
 
+The examples cover the shared dispatcher for Codex and Copilot. If you only use the legacy Copilot entry point, substitute `copilot-review.sh` for `review.sh`. Keep the permission scoped to the command you actually invoke.
+
 Prefer allowing the packaged helper scripts by absolute path. Do not allow broad prefixes such as `python3`, `bash`, `zsh`, or the whole skill directory.
 
 Add rules for the discovered skill directory:
 
 ```text
-prefix_rule(pattern=["<skill_dir>/scripts/copilot-review.sh"], decision="allow")
+prefix_rule(pattern=["<skill_dir>/scripts/review.sh"], decision="allow")
 ```
 
 If the skill directory is symlinked, also add:
 
 ```text
-prefix_rule(pattern=["<skill_real_dir>/scripts/copilot-review.sh"], decision="allow")
+prefix_rule(pattern=["<skill_real_dir>/scripts/review.sh"], decision="allow")
 ```
 
 Do not use `~` in the rule pattern; Codex matches the command argv prefix literally.
@@ -58,7 +60,7 @@ Do not use `~` in the rule pattern; Codex matches the command argv prefix litera
 If the local workflow runs helper scripts through `rtk proxy`, add the RTK-wrapped equivalents as separate rules:
 
 ```text
-prefix_rule(pattern=["rtk", "proxy", "<skill_dir>/scripts/copilot-review.sh"], decision="allow")
+prefix_rule(pattern=["rtk", "proxy", "<skill_dir>/scripts/review.sh"], decision="allow")
 ```
 
 Only add the RTK rules if the top-level command really starts with `rtk`; they do not replace the direct script rules. If the skill directory is symlinked, add RTK-wrapped rules for both `<skill_dir>` and `<skill_real_dir>`.

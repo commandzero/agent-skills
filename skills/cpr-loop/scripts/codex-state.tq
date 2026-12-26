@@ -1,0 +1,29 @@
+. as $pr
+| [.comments.nodes[] | select(.isMinimized != true)] as $comments
+| [$comments[] | select(.author.__typename == "Bot" and (.author.login == "chatgpt-codex-connector" or .author.login == "chatgpt-codex-connector[bot]"))
+   | select(.body | startswith("<!-- codex-pull-request-review-summary -->"))
+   | (.body | split("<!-- codex-review-state:v1 ") | .[1] | split(" -->") | .[0] | fromjson | .code_review) as $code
+   | {id,url,updatedAt,body,code_review:$code}] | sort_by(.updatedAt) | (.[-1] // null) as $summary
+| ($summary.code_review // {}) as $review
+| [$comments[] | select((.body | split("\n") | .[0] | ascii_downcase) == "@codex review")
+   | select((.body | contains("<!-- cpr-loop-head: ") | not) or (.body | contains($pr.headRefOid)))
+   | .createdAt] | max as $requested
+| [$pr.reviews.nodes[] | select(.author.__typename == "Bot" and (.author.login == "chatgpt-codex-connector" or .author.login == "chatgpt-codex-connector[bot]"))
+   | select(.isMinimized != true and .state != "DISMISSED" and .commit.oid == $pr.headRefOid)] as $reviews
+| [$pr.reviewThreads.nodes[] | .comments.nodes[0].author as $author
+   | select($author.__typename == "Bot" and ($author.login == "chatgpt-codex-connector" or $author.login == "chatgpt-codex-connector[bot]"))] as $all
+| [$all[] | select(.isResolved == false) | .comments.nodes[0] as $origin
+   | {id,path,line,isOutdated,createdAt:$origin.createdAt,author:$origin.author.login,body:$origin.body,url:$origin.url,comment_id:$origin.databaseId,commit:$origin.pullRequestReview.commit.oid}]
+| sort_by(.createdAt) | reverse as $threads
+| ($review.commit_sha == $pr.headRefOid) as $current
+| (($current and ($review.status == "queued" or $review.status == "running" or $review.status == "pending"))
+   or any($reviews[]; .state == "PENDING")
+   or ($requested != null and ($summary == null or $requested >= $summary.updatedAt))) as $pending
+| ($pr.state == "OPEN" and $pr.isDraft == false) as $open
+| ($open and $current and $review.status == "completed" and ($pending | not)
+   and ($review.has_any_findings | type) == "boolean" and ($review.has_unresolved_findings | type) == "boolean") as $complete
+| {url:$pr.url,head:$pr.headRefOid,reviewable:$open,latest_request_at:$requested,
+   complete:$complete,in_flight:$pending,
+   clean:($complete and $review.has_unresolved_findings == false and ($threads | length) == 0 and (any($reviews[]; .state == "CHANGES_REQUESTED") | not)),
+   requestable:($open and ($reviews | length) == 0 and ($pending | not) and ($current | not) and ($requested == null or ($summary != null and $requested < $summary.updatedAt))),
+   latest_codex_review:$summary,reviews:$reviews,unresolved_count:($threads | length),threads:$threads,thread_ids:[$all[].id]}

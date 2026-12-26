@@ -40,13 +40,15 @@ For example, if the discovered path is `/home/alex/.agents/skills/cpr-loop` and 
 
 ## Script Rules
 
+The examples cover the shared dispatcher for Codex and Copilot. If you only use the legacy Copilot entry point, substitute `copilot-review.sh` for `review.sh`. Keep the permission scoped to the command you actually invoke.
+
 Prefer allowing the packaged helper scripts by absolute path. Do not allow broad shells such as `Shell(bash)`, `Shell(zsh)`, or the whole skill directory just to run these helpers.
 
 Add entries for the discovered skill directory:
 
 ```json
 [
-  "Shell(<skill_dir>/scripts/copilot-review.sh)"
+  "Shell(<skill_dir>/scripts/review.sh)"
 ]
 ```
 
@@ -54,7 +56,7 @@ If the skill directory is symlinked, also add:
 
 ```json
 [
-  "Shell(<skill_real_dir>/scripts/copilot-review.sh)"
+  "Shell(<skill_real_dir>/scripts/review.sh)"
 ]
 ```
 

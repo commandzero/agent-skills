@@ -50,3 +50,4 @@ find scripts skills -type f -name '*.sh' -print0 |
   done
 
 bash skills/cpr-loop/scripts/copilot-review-test.sh
+bash scripts/post-pr-cleanup-test.sh

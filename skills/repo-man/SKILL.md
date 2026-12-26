@@ -23,9 +23,17 @@ Repository implementation changes and contributor documentation remain task deli
 
 For contributions, apply standards to the requested change. Preserve compatibility, licensing, and migration commitments. Report unrelated adoption gaps without expanding the task.
 
+Before starting work in a detached worktree, fetch and update from the base remote's `main` (for example `upstream/main` in a fork workflow, or `origin/main` otherwise) so edits and new branches start from current `main` rather than a stale detached `HEAD`.
+
 For new repositories, establish ownership, role, interfaces, and release model. Create the smallest structure that meets applicable standards, with a validation entry point and contributor guidance pointing to a usable local bundle. Record repo-man decisions under the user-level root, with the affected repository identified in the content. Publishing and organization changes require their own authorization.
 
 Run applicable preflight checks and documentation PR checks. Validate changed OKF bundles as described below. Follow declared boundaries rather than assuming every `docs/` directory is a bundle.
+
+For an OpenSpec-associated contribution, follow the selected bundle's applicable OpenSpec management policy (the local default is linked from that bundle's `standards/index.md`). Distinguish review-phase checks from merge readiness: an unfinished associated change's completion gate need not pass to open or review its PR, but remains required before authorized merge. Establish the results of other required checks independently if that expected failure stops aggregate preflight.
+
+## Proportionality in implementation and review
+
+Apply the selected bundle’s pull request standard when planning, reviewing or auditing a change. For the default bundle, resolve the file from `~/.agents/memory/repo-man/standards/repository/pull-requests.md`. Assess added complexity against the requirement and the failure it prevents. In an audit, give evidence for redundant tests, speculative abstractions or unsupported defensive logic and recommend the smallest effective correction. Retain justified safeguards for serious failures. Respect the selected bundle’s applicability and the user's merge authorization.
 
 ## Audit a repository
 
@@ -47,3 +55,7 @@ Finish with discoverable guidance, accurate provenance and adoption status, pres
 ## Close out thread
 
 When the user says **close out thread** or **close out this thread** for repository work, follow [Close out thread](references/close-out-thread.md). An explicit request invokes the full workflow for this thread's PR. Respect narrower instructions. Discussing or editing the action does not run it.
+
+## Post-PR merge cleanup
+
+When asked to clean up a merged PR's feature branch while keeping its worktree, run [post-pr-merge-cleanup.sh](scripts/post-pr-merge-cleanup.sh) from that worktree with the PR number or URL. The script checks the merge, current branch and commit, clean worktree, and remote base before detaching at the merge commit and deleting the local and remote feature branches. The helper selects the base and head remotes by GitHub repository identity. For custom aliases, use `--remote NAME` for the base and `--head-remote NAME` for the PR head. Verify both fetch and push destinations before overriding a remote. Use `--dry-run` to preview. It requires Git, GitHub CLI authentication, and `tq`.

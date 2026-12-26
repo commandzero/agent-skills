@@ -1,6 +1,6 @@
 # CommandZero agent skills
 
-Reusable skills for coding agents, with workflows for Copilot PR reviews,
+Reusable skills for coding agents, with workflows for Codex and Copilot PR reviews,
 continuous improvement, and repository standards.
 
 ## Install
@@ -35,11 +35,11 @@ This repository does not require a separate npm package or build step.
 
 | Skill | Purpose | Requirements |
 | --- | --- | --- |
-| [cpr-loop](skills/cpr-loop/SKILL.md) | Reuse Copilot reviews, address feedback, and verify the current commit and unresolved threads. | Bash, Git, authenticated GitHub CLI, `tq`, and access to Copilot PR reviews. RTK is optional for the helper. |
+| [cpr-loop](skills/cpr-loop/SKILL.md) | Review with Codex by default or Copilot on request, address feedback, and verify final CI. | Bash, Git, authenticated GitHub CLI, `tq`, and access to the selected reviewer. RTK is optional for the helper. |
 | [kaizen](skills/kaizen/SKILL.md) | Track actionable unresolved issues and retain reusable corrections, preferences, and decisions. | Write access to user-level memory. |
-| [repo-man](skills/repo-man/SKILL.md) | Apply adopted standards, audit repositories, and maintain shared guidance. | Your own standards bundle and its validation tools. Uses `okf` when no bundle validator is supplied. |
+| [repo-man](skills/repo-man/SKILL.md) | Apply standards, audit repositories, and [close out a PR thread](skills/repo-man/references/close-out-thread.md). | Your own standards bundle and its validation tools. Uses `okf` when no bundle validator is supplied. |
 
-Copilot review helpers use [GitHub CLI](https://cli.github.com/) and
+Review helpers use [GitHub CLI](https://cli.github.com/) and
 [tq](https://github.com/commandzero/tq).
 The installation includes workflow instructions and supporting files.
 It does not install those tools or a private standards bundle.
@@ -49,6 +49,8 @@ It does not install those tools or a private standards bundle.
 In Codex, invoke a skill with `$cpr-loop`, `$kaizen`, or `$repo-man`.
 In Claude Code, use `/cpr-loop`, `/kaizen`, or `/repo-man`.
 Agents can also select these skills when their descriptions match the task.
+
+For an explicit Copilot review, ask `$cpr-loop` to use Copilot or run `scripts/review.sh --provider copilot` from that skill with the desired command. The older Copilot commands still select Copilot.
 
 Each skill has shared YAML frontmatter in `SKILL.md`.
 Codex UI metadata lives in `agents/openai.yaml` inside each skill directory.
@@ -63,9 +65,9 @@ bash scripts/preflight.sh
 ```
 
 This checks skill frontmatter and Codex UI metadata, runs Bash syntax checks
-and ShellCheck, and exercises the cpr-loop helper against local `gh` and `rtk`
-stubs. The preflight requires no network access or GitHub credentials. GitHub
-handles live Copilot review delivery and PR state.
+and ShellCheck, tests both review providers with local `gh`
+and `rtk` stubs, and exercises cleanup using temporary Git repositories. The preflight requires no network access or GitHub credentials. GitHub
+handles live review delivery and PR state.
 
 To smoke-test distribution, install a copy from the candidate checkout into
 a temporary project with the same [skills CLI](https://github.com/vercel-labs/skills)
