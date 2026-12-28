@@ -35,6 +35,7 @@ This repository does not require a separate npm package or build step.
 
 | Skill | Purpose | Requirements |
 | --- | --- | --- |
+| [dash](skills/dash/SKILL.md) | Triage PRs, diagnose CI failures and draft contributor replies without posting. | Read access to the requested repositories and checks. |
 | [cpr-loop](skills/cpr-loop/SKILL.md) | Run the Copilot Review Loop and verify final CI. | Bash, Git, authenticated GitHub CLI, `tq`, and Copilot code review access. |
 | [codex-review](skills/codex-review/SKILL.md) | Run Codex Review and verify final CI. | Bash, Git, authenticated GitHub CLI, `tq`, and the Codex connector for the repository. |
 | [kaizen](skills/kaizen/SKILL.md) | Track actionable unresolved issues and retain reusable corrections, preferences, and decisions. | Write access to user-level memory. |
@@ -47,8 +48,8 @@ It does not install those tools or a private standards bundle.
 
 ## Use
 
-In Codex, invoke a skill with `$cpr-loop`, `$codex-review`, `$kaizen`, or `$repo-man`.
-In Claude Code, use `/cpr-loop`, `/codex-review`, `/kaizen`, or `/repo-man`.
+In Codex, invoke a skill with `$dash`, `$cpr-loop`, `$codex-review`, `$kaizen`, or `$repo-man`.
+In Claude Code, use `/dash`, `/cpr-loop`, `/codex-review`, `/kaizen`, or `/repo-man`.
 Agents can also select these skills when their descriptions match the task.
 
 Install either review skill independently or both together. Use `$cpr-loop` for

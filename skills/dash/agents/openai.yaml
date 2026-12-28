@@ -1,0 +1,7 @@
+interface:
+  display_name: "Dash"
+  short_description: "Triage pull requests, explain CI failures and draft replies"
+  default_prompt: "Use $dash to brief me on open PRs in this repository and recommend what to look at first."
+
+policy:
+  allow_implicit_invocation: true
